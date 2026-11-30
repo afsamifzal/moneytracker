@@ -97,10 +97,14 @@
       <!-- 4 KPI STAT CARDS -->
       <section class="kpi-grid">
         <div class="stat-card">
-          <span class="stat-label">Balance</span>
+          <span class="stat-label">Total Balance</span>
           <div class="stat-value-row">
             <h2 id="total-balance">Memuat...</h2>
             <span class="trend-badge positive" id="badge-balance">100%</span>
+          </div>
+          <div class="bank-split-row">
+            <span class="bank-chip bca">BCA: <strong id="bca-balance">Rp 0</strong></span>
+            <span class="bank-chip jago">Jago: <strong id="jago-balance">Rp 0</strong></span>
           </div>
         </div>
 
@@ -129,7 +133,7 @@
         </div>
       </section>
 
-      <!-- FORM CATAT TRANSAKSI (FULL WIDTH RAPI) -->
+      <!-- FORM CATAT TRANSAKSI -->
       <section class="panel-card" id="input-section">
         <div class="panel-header">
           <h3>Catat Transaksi</h3>
@@ -137,12 +141,40 @@
         </div>
 
         <form id="transaction-form">
-          <div class="type-selector">
+          <!-- Pilihan Tipe: Pengeluaran / Pemasukan / Transfer -->
+          <div class="type-selector three-cols">
             <input type="radio" id="type-expense" name="type" value="expense" checked>
             <label for="type-expense" class="tab-btn expense-tab">Pengeluaran (-)</label>
 
             <input type="radio" id="type-income" name="type" value="income">
             <label for="type-income" class="tab-btn income-tab">Pemasukan (+)</label>
+
+            <input type="radio" id="type-transfer" name="type" value="transfer">
+            <label for="type-transfer" class="tab-btn transfer-tab">Transfer (↔)</label>
+          </div>
+
+          <!-- Pilihan Rekening BCA / Jago (Muncul saat Pengeluaran/Pemasukan) -->
+          <div class="form-group" id="account-selector-group">
+            <label>Rekening</label>
+            <div class="account-selector">
+              <input type="radio" id="acc-bca" name="account" value="BCA" checked>
+              <label for="acc-bca" class="acc-btn bca-btn">BCA</label>
+
+              <input type="radio" id="acc-jago" name="account" value="Jago">
+              <label for="acc-jago" class="acc-btn jago-btn">Jago</label>
+            </div>
+          </div>
+
+          <!-- Pilihan Arah Transfer (Muncul khusus saat tab Transfer dipilih) -->
+          <div class="form-group" id="transfer-direction-group" style="display: none;">
+            <label>Arah Pindah Saldo</label>
+            <div class="account-selector">
+              <input type="radio" id="tf-bca-jago" name="transfer_dir" value="BCA->Jago" checked>
+              <label for="tf-bca-jago" class="acc-btn transfer-dir-btn">BCA → Jago</label>
+
+              <input type="radio" id="tf-jago-bca" name="transfer_dir" value="Jago->BCA">
+              <label for="tf-jago-bca" class="acc-btn transfer-dir-btn">Jago → BCA</label>
+            </div>
           </div>
 
           <div class="form-two-col">
@@ -185,6 +217,13 @@
           </div>
 
           <div class="activity-controls">
+            <!-- Filter Rekening -->
+            <div class="bank-filter-pills">
+              <button type="button" class="bank-filter-btn active" data-bank="ALL">Semua Bank</button>
+              <button type="button" class="bank-filter-btn" data-bank="BCA">BCA</button>
+              <button type="button" class="bank-filter-btn" data-bank="Jago">Jago</button>
+            </div>
+
             <button type="button" id="btn-export-excel" class="btn-control excel-btn">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -214,7 +253,7 @@
           <div class="table-head">
             <span>Date</span>
             <span>Description</span>
-            <span>Type</span>
+            <span>Bank & Type</span>
             <span class="text-right">Amount</span>
             <span class="text-right">Action</span>
           </div>
@@ -242,27 +281,26 @@
     </div>
   </div>
 
-  <!-- Bottom Sheet Custom Set Saldo Awal -->
+  <!-- Bottom Sheet Custom Set Saldo Awal (BCA & Jago) -->
   <div class="modal-backdrop" id="saldo-modal">
     <div class="bottom-sheet saldo-sheet">
       <div class="sheet-handle"></div>
       <div class="saldo-modal-header">
-        <h4>Atur Saldo Awal</h4>
-        <p>Masukkan modal awal untuk menghitung sisa saldo & persentase pengeluaran.</p>
+        <h4>Atur Saldo Awal Rekening</h4>
+        <p>Masukkan modal awal masing-masing rekening BCA & Jago.</p>
       </div>
 
       <form id="saldo-form">
+        <label class="saldo-field-label">Saldo Awal BCA</label>
         <div class="saldo-input-box">
           <span class="currency-prefix">Rp</span>
-          <input type="text" id="saldo-modal-input" inputmode="numeric" placeholder="0" autocomplete="off" required>
+          <input type="text" id="saldo-bca-input" inputmode="numeric" placeholder="0" autocomplete="off">
         </div>
 
-        <div class="preset-chips">
-          <button type="button" class="preset-chip" data-val="500000">500 rb</button>
-          <button type="button" class="preset-chip" data-val="1000000">1 Jt</button>
-          <button type="button" class="preset-chip" data-val="3000000">3 Jt</button>
-          <button type="button" class="preset-chip" data-val="5000000">5 Jt</button>
-          <button type="button" class="preset-chip" data-val="10000000">10 Jt</button>
+        <label class="saldo-field-label">Saldo Awal Jago</label>
+        <div class="saldo-input-box">
+          <span class="currency-prefix">Rp</span>
+          <input type="text" id="saldo-jago-input" inputmode="numeric" placeholder="0" autocomplete="off">
         </div>
 
         <div class="saldo-modal-actions">
