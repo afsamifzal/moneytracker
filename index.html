@@ -12,13 +12,15 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<<<<<<< HEAD
 
   <!-- LAYAR KUNCI PIN 6 DIGIT -->
   <div id="pin-lock-screen" class="pin-lock-overlay">
     <div class="pin-box">
-      <div class="pin-badge-icon">🔒</div>
-      <h2>MyMoney Locked</h2>
+      <div class="pin-logo">
+        <span class="logo-half left"></span>
+        <span class="logo-half right"></span>
+      </div>
+      <h2>UhBishin! Locked</h2>
       <p id="pin-subtitle">Masukkan 6 digit PIN untuk membuka akses</p>
 
       <div class="pin-dots" id="pin-dots">
@@ -44,10 +46,7 @@
     </div>
   </div>
 
-  <div class="iphone-frame">
-=======
   <div class="app-shell">
->>>>>>> 0062bb53aba655206dbef3b7869f8cbe1745d9d3
     
     <!-- SIDEBAR KIRI (Desktop) -->
     <aside class="sidebar">
@@ -58,14 +57,6 @@
         </div>
         <span class="brand-name">UhBishin!</span>
       </div>
-<<<<<<< HEAD
-      <div style="display: flex; align-items: center; gap: 8px;">
-        <button type="button" id="btn-lock-now" class="btn-outline" title="Kunci Aplikasi" style="padding: 8px 10px;">🔒</button>
-        <button id="btn-set-saldo" class="btn-outline">Set Saldo Awal</button>
-      </div>
-    </header>
-=======
->>>>>>> 0062bb53aba655206dbef3b7869f8cbe1745d9d3
 
       <div class="sidebar-footer">
         <div class="cloud-status-card">
@@ -88,6 +79,10 @@
           <h1>Overview</h1>
         </div>
         <div class="topbar-right">
+          <button type="button" id="btn-lock-now" class="btn-theme-toggle" aria-label="Kunci Aplikasi" title="Kunci Sekarang">
+            <span>🔒</span>
+          </button>
+
           <button type="button" id="btn-theme-toggle" class="btn-theme-toggle" aria-label="Ganti Tema" title="Ganti Light / Dark Mode">
             <span id="theme-icon">☀️</span>
           </button>
