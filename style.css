@@ -898,6 +898,128 @@ input[type="text"]:focus {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+<<<<<<< HEAD
+}
+
+/* =========================================
+   PIN LOCK SCREEN OVERLAY (iOS Light Theme)
+========================================= */
+.pin-lock-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: #f2f2f7;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+.pin-lock-overlay.unlocked {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.pin-box {
+  width: 100%;
+  max-width: 320px;
+  text-align: center;
+}
+
+.pin-badge-icon {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 14px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e5e5ea;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.pin-box h2 {
+  font-size: 22px;
+  font-weight: 700;
+  color: #1c1c1e;
+  margin-bottom: 6px;
+  letter-spacing: -0.3px;
+}
+
+.pin-box p {
+  font-size: 13px;
+  color: #8e8e93;
+}
+
+.pin-dots {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin: 24px 0 10px;
+}
+
+.pin-dots span {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid #c7c7cc;
+  background: transparent;
+  transition: all 0.15s ease;
+}
+
+.pin-dots span.filled {
+  background: #007aff;
+  border-color: #007aff;
+  transform: scale(1.15);
+}
+
+.pin-dots.error span {
+  border-color: #ff3b30;
+  background: #ff3b30;
+}
+
+.pin-error {
+  min-height: 18px;
+  font-size: 12px !important;
+  color: #ff3b30 !important;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+
+.pin-numpad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.pin-key {
+  height: 62px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 1px solid #e5e5ea;
+  color: #1c1c1e;
+  font-size: 22px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.pin-key:active {
+  transform: scale(0.94);
+  background: #e5e5ea;
+}
+
+.pin-key.action-key {
+  font-size: 16px;
+  color: #8e8e93;
+  background: #f9f9fb;
+=======
   transition: 0.15s;
 }
 
@@ -1155,4 +1277,5 @@ body.light-mode .preset-chip:hover {
 
 body.light-mode .sheet-handle {
   background: #cbd0dc;
+>>>>>>> 0062bb53aba655206dbef3b7869f8cbe1745d9d3
 }
