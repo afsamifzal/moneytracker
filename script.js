@@ -3,6 +3,8 @@
 // ==========================================
 const SUPABASE_URL = 'https://qfskyzccthayeijwgpwy.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_ZZKinN9nq-Z_c7DXCylmAg_gX1SNJ8A';
+const OWNER_EMAIL = 'afzaonline@gmail.com'; // <-- GANTI DENGAN EMAIL AKUN SUPABASE LU
+const IDLE_TIMEOUT_MS = 5 * 60 * 1000;   // 5 menit tanpa aktivitas
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
@@ -34,6 +36,14 @@ const historyNextMonthBtn = document.getElementById('history-next-month');
 const historyMonthBtn = document.getElementById('history-month-btn');
 const btnShowAll = document.getElementById('btn-show-all');
 const searchInput = document.getElementById('search-input');
+
+// Elemen PIN Lock Screen
+const pinOverlay = document.getElementById('pin-lock-screen');
+const pinDots = document.querySelectorAll('#pin-dots span');
+const pinDotsContainer = document.getElementById('pin-dots');
+const pinErrorMsg = document.getElementById('pin-error-msg');
+const pinSubtitle = document.getElementById('pin-subtitle');
+const btnLockNow = document.getElementById('btn-lock-now');
 
 // Elemen Bottom Sheet Calendar
 const calendarModal = document.getElementById('calendar-modal');
@@ -88,6 +98,157 @@ let calendarMode = 'input';
 
 let initialBalance = 0;
 let transactions = [];
+let realtimeChannel = null;
+
+// ==========================================
+// SISTEM PIN 6 DIGIT & AUTO-LOCK 5 MENIT
+// ==========================================
+let currentPin = '';
+let isCheckingPin = false;
+let idleTimer = null;
+let lastActiveTime = Date.now();
+
+function updatePinDots() {
+  pinDots.forEach((dot, idx) => {
+    dot.classList.toggle('filled', idx < currentPin.length);
+  });
+}
+
+async function lockApp(reason = 'Masukkan 6 digit PIN untuk membuka akses') {
+  clearTimeout(idleTimer);
+  currentPin = '';
+  updatePinDots();
+  if (pinDotsContainer) pinDotsContainer.classList.remove('error');
+  if (pinErrorMsg) pinErrorMsg.textContent = '';
+  if (pinSubtitle) pinSubtitle.textContent = reason;
+  if (pinOverlay) pinOverlay.classList.remove('unlocked');
+
+  // Kosongkan tampilan data di memori & tutup channel realtime saat terkunci
+  initialBalance = 0;
+  transactions = [];
+  if (realtimeChannel) {
+    db.removeChannel(realtimeChannel);
+    realtimeChannel = null;
+  }
+
+  await db.auth.signOut();
+}
+
+function resetIdleTimer() {
+  if (!pinOverlay || !pinOverlay.classList.contains('unlocked')) return;
+  lastActiveTime = Date.now();
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    lockApp('Sesi berakhir (5 menit tanpa aktivitas). Masukkan PIN:');
+  }, IDLE_TIMEOUT_MS);
+}
+
+async function verifyPinWithSupabase(pin) {
+  if (isCheckingPin) return;
+  isCheckingPin = true;
+  if (pinSubtitle) pinSubtitle.textContent = 'Memverifikasi PIN...';
+
+  const { data, error } = await db.auth.signInWithPassword({
+    email: OWNER_EMAIL,
+    password: pin
+  });
+
+  isCheckingPin = false;
+
+  if (error || !data.session) {
+    if (pinDotsContainer) pinDotsContainer.classList.add('error');
+    if (pinErrorMsg) pinErrorMsg.textContent = 'PIN salah! Coba lagi.';
+    if (pinSubtitle) pinSubtitle.textContent = 'Masukkan 6 digit PIN untuk membuka akses';
+    setTimeout(() => {
+      currentPin = '';
+      updatePinDots();
+      if (pinDotsContainer) pinDotsContainer.classList.remove('error');
+    }, 500);
+    return;
+  }
+
+  // PIN Valid -> Buka aplikasi, mulai timer 5 menit, dan muat data dari Supabase
+  if (pinErrorMsg) pinErrorMsg.textContent = '';
+  if (pinOverlay) pinOverlay.classList.add('unlocked');
+  currentPin = '';
+  updatePinDots();
+  resetIdleTimer();
+
+  await loadCloudData();
+  startRealtimeSync();
+}
+
+function handlePinInput(digit) {
+  if (isCheckingPin || currentPin.length >= 6) return;
+  if (pinErrorMsg) pinErrorMsg.textContent = '';
+  currentPin += digit;
+  updatePinDots();
+
+  if (currentPin.length === 6) {
+    verifyPinWithSupabase(currentPin);
+  }
+}
+
+document.querySelectorAll('.pin-key[data-num]').forEach((btn) => {
+  btn.addEventListener('click', () => handlePinInput(btn.dataset.num));
+});
+
+const pinClearBtn = document.getElementById('pin-clear');
+if (pinClearBtn) {
+  pinClearBtn.addEventListener('click', () => {
+    if (isCheckingPin) return;
+    currentPin = '';
+    updatePinDots();
+    if (pinErrorMsg) pinErrorMsg.textContent = '';
+  });
+}
+
+const pinBackspaceBtn = document.getElementById('pin-backspace');
+if (pinBackspaceBtn) {
+  pinBackspaceBtn.addEventListener('click', () => {
+    if (isCheckingPin) return;
+    currentPin = currentPin.slice(0, -1);
+    updatePinDots();
+  });
+}
+
+// Input PIN via keyboard laptop
+document.addEventListener('keydown', (e) => {
+  if (pinOverlay && !pinOverlay.classList.contains('unlocked')) {
+    if (/^[0-9]$/.test(e.key)) {
+      handlePinInput(e.key);
+    } else if (e.key === 'Backspace') {
+      currentPin = currentPin.slice(0, -1);
+      updatePinDots();
+    } else if (e.key === 'Escape') {
+      currentPin = '';
+      updatePinDots();
+    }
+  }
+});
+
+// Reset timer 5 menit tiap ada interaksi di HP atau Laptop
+['click', 'touchstart', 'keydown', 'scroll'].forEach((evt) => {
+  document.addEventListener(evt, resetIdleTimer, { passive: true });
+});
+
+// Cek timer saat kembali ke tab / buka kunci layar HP
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && pinOverlay && pinOverlay.classList.contains('unlocked')) {
+    if (Date.now() - lastActiveTime >= IDLE_TIMEOUT_MS) {
+      lockApp('Sesi berakhir setelah layar terkunci > 5 menit.');
+    } else {
+      resetIdleTimer();
+    }
+  }
+});
+
+// Tombol kunci manual (🔒) di header
+if (btnLockNow) {
+  btnLockNow.addEventListener('click', () => {
+    lockApp('Aplikasi dikunci manual. Masukkan PIN:');
+  });
+}
 
 let renderedStripMonthKey = '';
 let slideDirection = 'next';
@@ -172,6 +333,19 @@ async function loadCloudData() {
   }
 }
 
+<<<<<<< HEAD
+function startRealtimeSync() {
+  if (realtimeChannel) return;
+  realtimeChannel = db.channel('public-sync')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, () => {
+      loadCloudData();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, () => {
+      loadCloudData();
+    })
+    .subscribe();
+}
+=======
 db.channel('public-sync')
   .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, () => {
     loadCloudData();
@@ -180,6 +354,7 @@ db.channel('public-sync')
     loadCloudData();
   })
   .subscribe();
+>>>>>>> 0062bb53aba655206dbef3b7869f8cbe1745d9d3
 
 function updateInputDateDisplay() {
   dateInput.value = selectedInputDate;
@@ -658,6 +833,11 @@ btnReset.addEventListener('click', async () => {
   }
 });
 
+<<<<<<< HEAD
+// Jalankan pertama kali: kunci dulu sampai PIN dimasukkan
+updateInputDateDisplay();
+lockApp();
+=======
 updateInputDateDisplay();
 loadCloudData();
 
@@ -687,3 +867,4 @@ if (btnThemeToggle) {
     localStorage.setItem('mymoney_theme', nextTheme);
   });
 }
+>>>>>>> 0062bb53aba655206dbef3b7869f8cbe1745d9d3
