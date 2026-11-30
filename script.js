@@ -9,10 +9,11 @@ const IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 5 menit tanpa aktivitas
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 // ==========================================
-// 2. REFERENSI ELEMEN DOM (VERSI UHBISHIN!)
+// 2. REFERENSI ELEMEN DOM
 // ==========================================
-// KPI & Badges
 const totalBalanceEl = document.getElementById('total-balance');
+const bcaBalanceEl = document.getElementById('bca-balance');
+const jagoBalanceEl = document.getElementById('jago-balance');
 const totalIncomeEl = document.getElementById('total-income');
 const totalExpenseEl = document.getElementById('total-expense');
 const initialBalanceDisplayEl = document.getElementById('initial-balance-display');
@@ -20,13 +21,11 @@ const badgeBalanceEl = document.getElementById('badge-balance');
 const badgeExpenseEl = document.getElementById('badge-expense');
 const badgeIncomeEl = document.getElementById('badge-income');
 
-// Topbar & Theme
 const btnThemeToggle = document.getElementById('btn-theme-toggle');
 const themeIcon = document.getElementById('theme-icon');
 const btnLockNow = document.getElementById('btn-lock-now');
 const btnSetSaldo = document.getElementById('btn-set-saldo');
 
-// Form Transaksi
 const transactionForm = document.getElementById('transaction-form');
 const amountInput = document.getElementById('amount');
 const descriptionInput = document.getElementById('description');
@@ -34,8 +33,9 @@ const dateInput = document.getElementById('date');
 const inputDateTrigger = document.getElementById('input-date-trigger');
 const inputDateLabel = document.getElementById('input-date-label');
 const btnSubmit = document.getElementById('btn-submit');
+const accountSelectorGroup = document.getElementById('account-selector-group');
+const transferDirectionGroup = document.getElementById('transfer-direction-group');
 
-// Recent Activity & Filter
 const transactionList = document.getElementById('transaction-list');
 const dateStrip = document.getElementById('date-strip');
 const historyMonthLabel = document.getElementById('history-month-label');
@@ -63,10 +63,11 @@ const prevMonthBtn = document.getElementById('prev-month');
 const nextMonthBtn = document.getElementById('next-month');
 const closeCalendarBtn = document.getElementById('close-calendar');
 
-// Bottom Sheet Set Saldo Awal
+// Bottom Sheet Set Saldo Awal (BCA & Jago)
 const saldoModal = document.getElementById('saldo-modal');
 const saldoForm = document.getElementById('saldo-form');
-const saldoModalInput = document.getElementById('saldo-modal-input');
+const saldoBcaInput = document.getElementById('saldo-bca-input');
+const saldoJagoInput = document.getElementById('saldo-jago-input');
 const closeSaldoModalBtn = document.getElementById('close-saldo-modal');
 const btnSaveSaldo = document.getElementById('btn-save-saldo');
 
@@ -126,12 +127,14 @@ function parseRupiahToNumber(str) {
 const todayStr = toDateString(new Date());
 let selectedInputDate = todayStr;
 let selectedFilterDate = todayStr;
+let selectedBankFilter = 'ALL'; // 'ALL' | 'BCA' | 'Jago'
 let isShowAll = false;
 let searchQuery = '';
 let calendarViewDate = new Date();
-let calendarMode = 'input'; // 'input' atau 'filter'
+let calendarMode = 'input';
 
-let initialBalance = 0;
+let initialBalanceBCA = 0;
+let initialBalanceJago = 0;
 let transactions = [];
 let realtimeChannel = null;
 
@@ -180,7 +183,8 @@ async function lockApp(reason = 'Masukkan 6 digit PIN untuk membuka akses') {
   if (pinSubtitle) pinSubtitle.textContent = reason;
   if (pinOverlay) pinOverlay.classList.remove('unlocked');
 
-  initialBalance = 0;
+  initialBalanceBCA = 0;
+  initialBalanceJago = 0;
   transactions = [];
   if (realtimeChannel) {
     db.removeChannel(realtimeChannel);
@@ -308,12 +312,13 @@ async function loadCloudData() {
   try {
     const { data: settingData, error: settingErr } = await db
       .from('settings')
-      .select('initial_balance')
+      .select('initial_balance, initial_balance_jago')
       .eq('id', 1)
       .single();
 
     if (!settingErr && settingData) {
-      initialBalance = Number(settingData.initial_balance) || 0;
+      initialBalanceBCA = Number(settingData.initial_balance) || 0;
+      initialBalanceJago = Number(settingData.initial_balance_jago) || 0;
     }
 
     const { data: trxData, error: trxErr } = await db
@@ -325,6 +330,7 @@ async function loadCloudData() {
       transactions = trxData.map((item) => ({
         id: item.id,
         type: item.type,
+        account: item.account || 'BCA',
         amount: Number(item.amount),
         description: item.description,
         date: item.date
@@ -351,8 +357,19 @@ function startRealtimeSync() {
 }
 
 // ==========================================
-// 8. FORM INPUT & FORMAT RIBUAN
+// 8. FORM INPUT & SWITCH TIPE / TRANSFER
 // ==========================================
+document.querySelectorAll('input[name="type"]').forEach((radio) => {
+  radio.addEventListener('change', (e) => {
+    const isTransfer = e.target.value === 'transfer';
+    accountSelectorGroup.style.display = isTransfer ? 'none' : 'block';
+    transferDirectionGroup.style.display = isTransfer ? 'block' : 'none';
+    descriptionInput.placeholder = isTransfer
+      ? 'Contoh: Pindah dana jajan, Topup Jago...'
+      : 'Contoh: Kopi Kenangan, Gaji, Bensin...';
+  });
+});
+
 amountInput.addEventListener('input', (e) => {
   const rawValue = e.target.value.replace(/[^0-9]/g, '');
   e.target.value = rawValue === '' ? '' : formatRibuan(Number(rawValue));
@@ -373,11 +390,16 @@ transactionForm.addEventListener('submit', async (e) => {
   const description = descriptionInput.value.trim();
   const date = selectedInputDate;
 
+  const account = type === 'transfer'
+    ? document.querySelector('input[name="transfer_dir"]:checked').value
+    : document.querySelector('input[name="account"]:checked').value;
+
   if (amount <= 0 || !description || !date) return;
 
   const newTransaction = {
     id: generateUniqueId(),
     type,
+    account,
     amount,
     description,
     date
@@ -407,13 +429,14 @@ transactionForm.addEventListener('submit', async (e) => {
 });
 
 // ==========================================
-// 9. MODAL SET SALDO AWAL + PRESET CHIPS
+// 9. MODAL SET SALDO AWAL (BCA & JAGO)
 // ==========================================
 if (btnSetSaldo && saldoModal) {
   btnSetSaldo.addEventListener('click', () => {
-    saldoModalInput.value = initialBalance > 0 ? formatRibuan(initialBalance) : '';
+    saldoBcaInput.value = initialBalanceBCA > 0 ? formatRibuan(initialBalanceBCA) : '';
+    saldoJagoInput.value = initialBalanceJago > 0 ? formatRibuan(initialBalanceJago) : '';
     saldoModal.classList.add('open');
-    setTimeout(() => saldoModalInput.focus(), 100);
+    setTimeout(() => saldoBcaInput.focus(), 100);
   });
 }
 
@@ -429,31 +452,30 @@ if (saldoModal) {
   });
 }
 
-if (saldoModalInput) {
-  saldoModalInput.addEventListener('input', (e) => {
+[saldoBcaInput, saldoJagoInput].forEach((inp) => {
+  if (!inp) return;
+  inp.addEventListener('input', (e) => {
     const raw = e.target.value.replace(/[^0-9]/g, '');
     e.target.value = raw === '' ? '' : formatRibuan(Number(raw));
-  });
-}
-
-document.querySelectorAll('.preset-chip').forEach((chip) => {
-  chip.addEventListener('click', () => {
-    const val = Number(chip.dataset.val) || 0;
-    saldoModalInput.value = formatRibuan(val);
   });
 });
 
 if (saldoForm) {
   saldoForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const newSaldo = parseRupiahToNumber(saldoModalInput.value);
+    const newBca = parseRupiahToNumber(saldoBcaInput.value);
+    const newJago = parseRupiahToNumber(saldoJagoInput.value);
 
     btnSaveSaldo.disabled = true;
     btnSaveSaldo.textContent = 'Menyimpan...';
 
     const { error } = await db
       .from('settings')
-      .upsert({ id: 1, initial_balance: newSaldo });
+      .upsert({
+        id: 1,
+        initial_balance: newBca,
+        initial_balance_jago: newJago
+      });
 
     btnSaveSaldo.disabled = false;
     btnSaveSaldo.textContent = 'Simpan Saldo';
@@ -463,7 +485,8 @@ if (saldoForm) {
       return;
     }
 
-    initialBalance = newSaldo;
+    initialBalanceBCA = newBca;
+    initialBalanceJago = newJago;
     saldoModal.classList.remove('open');
     updateUI();
   });
@@ -611,8 +634,17 @@ nextMonthBtn.addEventListener('click', () => {
 });
 
 // ==========================================
-// 11. SEARCH, FILTER & RENDER TABEL 5 KOLOM
+// 11. SEARCH, FILTER BANK & RENDER TABEL
 // ==========================================
+document.querySelectorAll('.bank-filter-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.bank-filter-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedBankFilter = btn.dataset.bank;
+    updateUI();
+  });
+});
+
 if (searchInput) {
   searchInput.addEventListener('input', (e) => {
     searchQuery = e.target.value.trim().toLowerCase();
@@ -638,9 +670,14 @@ function getDisplayedTransactions() {
     ? sortedTransactions
     : sortedTransactions.filter((trx) => trx.date === selectedFilterDate);
 
+  if (selectedBankFilter !== 'ALL') {
+    filtered = filtered.filter((trx) => trx.account.includes(selectedBankFilter));
+  }
+
   if (searchQuery !== '') {
     filtered = filtered.filter((trx) =>
       trx.description.toLowerCase().includes(searchQuery) ||
+      trx.account.toLowerCase().includes(searchQuery) ||
       formatTanggalIndo(trx.date).toLowerCase().includes(searchQuery)
     );
   }
@@ -649,28 +686,44 @@ function getDisplayedTransactions() {
 }
 
 function updateUI(slideDirection = '') {
-  let income = 0;
-  let expense = 0;
+  let totalIncome = 0;
+  let totalExpense = 0;
+  let bcaBalance = initialBalanceBCA;
+  let jagoBalance = initialBalanceJago;
 
   transactions.forEach((trx) => {
     if (trx.type === 'income') {
-      income += trx.amount;
-    } else {
-      expense += trx.amount;
+      totalIncome += trx.amount;
+      if (trx.account === 'Jago') jagoBalance += trx.amount;
+      else bcaBalance += trx.amount;
+    } else if (trx.type === 'expense') {
+      totalExpense += trx.amount;
+      if (trx.account === 'Jago') jagoBalance -= trx.amount;
+      else bcaBalance -= trx.amount;
+    } else if (trx.type === 'transfer') {
+      if (trx.account === 'BCA->Jago') {
+        bcaBalance -= trx.amount;
+        jagoBalance += trx.amount;
+      } else if (trx.account === 'Jago->BCA') {
+        jagoBalance -= trx.amount;
+        bcaBalance += trx.amount;
+      }
     }
   });
 
-  const currentBalance = initialBalance + income - expense;
-  const baseTotal = initialBalance + income;
+  const totalInitial = initialBalanceBCA + initialBalanceJago;
+  const currentBalance = bcaBalance + jagoBalance;
+  const baseTotal = totalInitial + totalIncome;
 
   totalBalanceEl.textContent = formatRupiah(currentBalance);
-  totalIncomeEl.textContent = formatRupiah(income);
-  totalExpenseEl.textContent = formatRupiah(expense);
+  if (bcaBalanceEl) bcaBalanceEl.textContent = formatRupiah(bcaBalance);
+  if (jagoBalanceEl) jagoBalanceEl.textContent = formatRupiah(jagoBalance);
+  totalIncomeEl.textContent = formatRupiah(totalIncome);
+  totalExpenseEl.textContent = formatRupiah(totalExpense);
   if (initialBalanceDisplayEl) {
-    initialBalanceDisplayEl.textContent = formatRupiah(initialBalance);
+    initialBalanceDisplayEl.textContent = formatRupiah(totalInitial);
   }
 
-  // Hitung persentase badge KPI
   if (badgeBalanceEl) {
     const remainPct = baseTotal > 0 ? Math.round((currentBalance / baseTotal) * 100) : 100;
     badgeBalanceEl.textContent = `${remainPct}%`;
@@ -678,12 +731,12 @@ function updateUI(slideDirection = '') {
   }
 
   if (badgeExpenseEl) {
-    const expPct = baseTotal > 0 ? Math.round((expense / baseTotal) * 100) : 0;
+    const expPct = baseTotal > 0 ? Math.round((totalExpense / baseTotal) * 100) : 0;
     badgeExpenseEl.textContent = `-${expPct}%`;
   }
 
   if (badgeIncomeEl) {
-    const incPct = initialBalance > 0 ? Math.round((income / initialBalance) * 100) : (income > 0 ? 100 : 0);
+    const incPct = totalInitial > 0 ? Math.round((totalIncome / totalInitial) * 100) : (totalIncome > 0 ? 100 : 0);
     badgeIncomeEl.textContent = `+${incPct}%`;
   }
 
@@ -720,15 +773,23 @@ function updateUI(slideDirection = '') {
     li.className = 'transaction-item';
 
     const isIncome = trx.type === 'income';
-    const sign = isIncome ? '+' : '-';
-    const amountClass = isIncome ? 'amount-plus' : 'amount-minus';
-    const pillClass = isIncome ? 'credit' : 'debit';
-    const pillText = isIncome ? 'Income' : 'Expense';
+    const isTransfer = trx.type === 'transfer';
+
+    const sign = isTransfer ? '↔' : (isIncome ? '+' : '-');
+    const amountClass = isTransfer ? 'amount-transfer' : (isIncome ? 'amount-plus' : 'amount-minus');
+    const pillClass = isTransfer ? 'transfer' : (isIncome ? 'credit' : 'debit');
+    const pillText = isTransfer ? 'Transfer' : (isIncome ? 'Income' : 'Expense');
+
+    const bankBadgeClass = isTransfer ? 'transfer' : (trx.account === 'Jago' ? 'jago' : 'bca');
+    const bankLabel = trx.account.replace('->', ' → ');
 
     li.innerHTML = `
       <span class="col-date">${formatTanggalSingkat(trx.date)}</span>
       <span class="col-desc">${trx.description}</span>
-      <span class="col-type"><span class="type-pill ${pillClass}">${pillText}</span></span>
+      <span class="col-type">
+        <span class="bank-badge ${bankBadgeClass}">${bankLabel}</span>
+        <span class="type-pill ${pillClass}">${pillText}</span>
+      </span>
       <span class="col-amount ${amountClass}">${sign} ${formatRupiah(trx.amount)}</span>
       <span class="col-action">
         <button type="button" class="delete-btn" onclick="deleteTransaction('${trx.id}')" title="Hapus">✕</button>
@@ -753,10 +814,11 @@ async function deleteTransaction(id) {
 }
 
 btnReset.addEventListener('click', async () => {
-  if (confirm('Yakin mau hapus semua saldo dan riwayat transaksi di semua perangkat?')) {
+  if (confirm('Yakin mau hapus semua saldo BCA & Jago beserta riwayat transaksi di semua perangkat?')) {
     await db.from('transactions').delete().neq('id', '0');
-    await db.from('settings').upsert({ id: 1, initial_balance: 0 });
-    initialBalance = 0;
+    await db.from('settings').upsert({ id: 1, initial_balance: 0, initial_balance_jago: 0 });
+    initialBalanceBCA = 0;
+    initialBalanceJago = 0;
     transactions = [];
     updateUI();
   }
@@ -773,15 +835,18 @@ function exportToExcel() {
   let tableRows = '';
   dataToExport.forEach((trx) => {
     const isIncome = trx.type === 'income';
-    const sign = isIncome ? '+' : '-';
+    const isTransfer = trx.type === 'transfer';
+    const sign = isTransfer ? '↔' : (isIncome ? '+' : '-');
     const nominalText = `${sign} ${formatRupiah(trx.amount)}`;
-    const textColor = isIncome ? '#16a34a' : '#dc2626';
+    const textColor = isTransfer ? '#7c3aed' : (isIncome ? '#16a34a' : '#dc2626');
+    const tipeLabel = isTransfer ? 'Transfer' : (isIncome ? 'Income' : 'Expense');
 
     tableRows += `
       <tr>
         <td style="border: 1px solid #000000; padding: 6px 10px;">${formatTanggalIndo(trx.date)}</td>
+        <td style="border: 1px solid #000000; padding: 6px 10px;">${trx.account.replace('->', ' -> ')}</td>
         <td style="border: 1px solid #000000; padding: 6px 10px;">${trx.description}</td>
-        <td style="border: 1px solid #000000; padding: 6px 10px;">${isIncome ? 'Income' : 'Expense'}</td>
+        <td style="border: 1px solid #000000; padding: 6px 10px;">${tipeLabel}</td>
         <td style="border: 1px solid #000000; padding: 6px 10px; color: ${textColor}; font-weight: bold;">${nominalText}</td>
       </tr>
     `;
@@ -797,6 +862,7 @@ function exportToExcel() {
         <thead>
           <tr>
             <th style="border: 1px solid #000000; background-color: #16161b; color: #ffffff; padding: 8px 12px;">Tanggal</th>
+            <th style="border: 1px solid #000000; background-color: #16161b; color: #ffffff; padding: 8px 12px;">Rekening</th>
             <th style="border: 1px solid #000000; background-color: #16161b; color: #ffffff; padding: 8px 12px;">Keterangan</th>
             <th style="border: 1px solid #000000; background-color: #16161b; color: #ffffff; padding: 8px 12px;">Tipe</th>
             <th style="border: 1px solid #000000; background-color: #16161b; color: #ffffff; padding: 8px 12px;">Nominal</th>
