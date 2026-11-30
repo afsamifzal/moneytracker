@@ -1,5 +1,5 @@
 // ==========================================
-// 1. ISI KONFIGURASI SUPABASE LU DI SINI
+// 1. KONFIGURASI SUPABASE & KEAMANAN PIN
 // ==========================================
 const SUPABASE_URL = 'https://qfskyzccthayeijwgpwy.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_ZZKinN9nq-Z_c7DXCylmAg_gX1SNJ8A';
@@ -8,36 +8,54 @@ const IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 5 menit tanpa aktivitas
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
-// Ambil elemen dari HTML
+// ==========================================
+// 2. REFERENSI ELEMEN DOM (VERSI UHBISHIN!)
+// ==========================================
+// KPI & Badges
 const totalBalanceEl = document.getElementById('total-balance');
 const totalIncomeEl = document.getElementById('total-income');
 const totalExpenseEl = document.getElementById('total-expense');
-const transactionForm = document.getElementById('transaction-form');
-const transactionList = document.getElementById('transaction-list');
+const initialBalanceDisplayEl = document.getElementById('initial-balance-display');
+const badgeBalanceEl = document.getElementById('badge-balance');
+const badgeExpenseEl = document.getElementById('badge-expense');
+const badgeIncomeEl = document.getElementById('badge-income');
+
+// Topbar & Theme
+const btnThemeToggle = document.getElementById('btn-theme-toggle');
+const themeIcon = document.getElementById('theme-icon');
+const btnLockNow = document.getElementById('btn-lock-now');
 const btnSetSaldo = document.getElementById('btn-set-saldo');
-const btnReset = document.getElementById('btn-reset');
-const btnExportExcel = document.getElementById('btn-export-excel');
-const btnSubmit = document.getElementById('btn-submit');
+
+// Form Transaksi
+const transactionForm = document.getElementById('transaction-form');
 const amountInput = document.getElementById('amount');
+const descriptionInput = document.getElementById('description');
 const dateInput = document.getElementById('date');
 const inputDateTrigger = document.getElementById('input-date-trigger');
 const inputDateLabel = document.getElementById('input-date-label');
+const btnSubmit = document.getElementById('btn-submit');
+
+// Recent Activity & Filter
+const transactionList = document.getElementById('transaction-list');
 const dateStrip = document.getElementById('date-strip');
 const historyMonthLabel = document.getElementById('history-month-label');
 const historyPrevMonthBtn = document.getElementById('history-prev-month');
 const historyNextMonthBtn = document.getElementById('history-next-month');
 const historyMonthBtn = document.getElementById('history-month-btn');
+const searchInput = document.getElementById('search-input');
 const btnShowAll = document.getElementById('btn-show-all');
+const btnReset = document.getElementById('btn-reset');
+const btnExportExcel = document.getElementById('btn-export-excel');
+const btnExportExcelSide = document.getElementById('btn-export-excel-side');
 
-// Elemen PIN Lock Screen
+// PIN Lock Screen
 const pinOverlay = document.getElementById('pin-lock-screen');
 const pinDots = document.querySelectorAll('#pin-dots span');
 const pinDotsContainer = document.getElementById('pin-dots');
 const pinErrorMsg = document.getElementById('pin-error-msg');
 const pinSubtitle = document.getElementById('pin-subtitle');
-const btnLockNow = document.getElementById('btn-lock-now');
 
-// Elemen Bottom Sheet Calendar
+// Bottom Sheet Calendar
 const calendarModal = document.getElementById('calendar-modal');
 const calMonthYear = document.getElementById('cal-month-year');
 const calendarGrid = document.getElementById('calendar-grid');
@@ -45,12 +63,22 @@ const prevMonthBtn = document.getElementById('prev-month');
 const nextMonthBtn = document.getElementById('next-month');
 const closeCalendarBtn = document.getElementById('close-calendar');
 
+// Bottom Sheet Set Saldo Awal
+const saldoModal = document.getElementById('saldo-modal');
+const saldoForm = document.getElementById('saldo-form');
+const saldoModalInput = document.getElementById('saldo-modal-input');
+const closeSaldoModalBtn = document.getElementById('close-saldo-modal');
+const btnSaveSaldo = document.getElementById('btn-save-saldo');
+
 const NAMA_BULAN = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
 ];
 const NAMA_HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
+// ==========================================
+// 3. HELPER TANGGAL & FORMAT ANGKA
+// ==========================================
 function toDateString(dateObj) {
   const yyyy = dateObj.getFullYear();
   const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
@@ -68,15 +96,38 @@ function formatTanggalIndo(str) {
   return `${NAMA_HARI[d.getDay()]}, ${d.getDate()} ${NAMA_BULAN[d.getMonth()]} ${d.getFullYear()}`;
 }
 
+function formatTanggalSingkat(str) {
+  const d = parseDateString(str);
+  return `${d.getDate()} ${NAMA_BULAN[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`;
+}
+
 function generateUniqueId() {
   return `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
 }
 
-// State awal
+function formatRibuan(angka) {
+  return angka.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function formatRupiah(angka) {
+  const isNegative = angka < 0;
+  const formatted = formatRibuan(Math.abs(angka));
+  return isNegative ? `-Rp ${formatted}` : `Rp ${formatted}`;
+}
+
+function parseRupiahToNumber(str) {
+  const cleanNumber = String(str).replace(/[^0-9]/g, '');
+  return Number(cleanNumber) || 0;
+}
+
+// ==========================================
+// 4. STATE APLIKASI
+// ==========================================
 const todayStr = toDateString(new Date());
 let selectedInputDate = todayStr;
 let selectedFilterDate = todayStr;
 let isShowAll = false;
+let searchQuery = '';
 let calendarViewDate = new Date();
 let calendarMode = 'input'; // 'input' atau 'filter'
 
@@ -85,7 +136,29 @@ let transactions = [];
 let realtimeChannel = null;
 
 // ==========================================
-// SISTEM PIN 6 DIGIT & AUTO-LOCK 5 MENIT
+// 5. LIGHT / DARK MODE THEME
+// ==========================================
+function initTheme() {
+  const savedTheme = localStorage.getItem('uhbishin_theme') || 'dark';
+  if (savedTheme === 'light') {
+    document.body.classList.add('light-mode');
+    if (themeIcon) themeIcon.textContent = '🌙';
+  } else {
+    document.body.classList.remove('light-mode');
+    if (themeIcon) themeIcon.textContent = '☀️';
+  }
+}
+
+if (btnThemeToggle) {
+  btnThemeToggle.addEventListener('click', () => {
+    const isLight = document.body.classList.toggle('light-mode');
+    localStorage.setItem('uhbishin_theme', isLight ? 'light' : 'dark');
+    if (themeIcon) themeIcon.textContent = isLight ? '🌙' : '☀️';
+  });
+}
+
+// ==========================================
+// 6. SISTEM PIN 6 DIGIT & AUTO-LOCK 5 MENIT
 // ==========================================
 let currentPin = '';
 let isCheckingPin = false;
@@ -107,7 +180,6 @@ async function lockApp(reason = 'Masukkan 6 digit PIN untuk membuka akses') {
   if (pinSubtitle) pinSubtitle.textContent = reason;
   if (pinOverlay) pinOverlay.classList.remove('unlocked');
 
-  // Kosongkan data di memori & tutup channel realtime saat terkunci
   initialBalance = 0;
   transactions = [];
   if (realtimeChannel) {
@@ -151,7 +223,6 @@ async function verifyPinWithSupabase(pin) {
     return;
   }
 
-  // PIN Valid -> Buka aplikasi, mulai timer 5 menit, dan muat data dari Supabase
   if (pinErrorMsg) pinErrorMsg.textContent = '';
   if (pinOverlay) pinOverlay.classList.add('unlocked');
   currentPin = '';
@@ -196,7 +267,6 @@ if (pinBackspaceBtn) {
   });
 }
 
-// Input PIN via keyboard laptop
 document.addEventListener('keydown', (e) => {
   if (pinOverlay && !pinOverlay.classList.contains('unlocked')) {
     if (/^[0-9]$/.test(e.key)) {
@@ -211,12 +281,10 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Reset timer 5 menit tiap ada interaksi di HP atau Laptop
 ['click', 'touchstart', 'keydown', 'scroll'].forEach((evt) => {
   document.addEventListener(evt, resetIdleTimer, { passive: true });
 });
 
-// Cek timer saat kembali ke tab / buka kunci layar HP
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && pinOverlay && pinOverlay.classList.contains('unlocked')) {
     if (Date.now() - lastActiveTime >= IDLE_TIMEOUT_MS) {
@@ -227,36 +295,14 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// Tombol kunci manual (🔒) di header
 if (btnLockNow) {
   btnLockNow.addEventListener('click', () => {
     lockApp('Aplikasi dikunci manual. Masukkan PIN:');
   });
 }
 
-function formatRibuan(angka) {
-  return angka.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-}
-
-function formatRupiah(angka) {
-  const isNegative = angka < 0;
-  const formatted = formatRibuan(Math.abs(angka));
-  return isNegative ? `-Rp ${formatted}` : `Rp ${formatted}`;
-}
-
-function parseRupiahToNumber(str) {
-  const cleanNumber = str.replace(/[^0-9]/g, '');
-  return Number(cleanNumber) || 0;
-}
-
-// Auto-format titik ribuan saat ngetik nominal
-amountInput.addEventListener('input', (e) => {
-  const rawValue = e.target.value.replace(/[^0-9]/g, '');
-  e.target.value = rawValue === '' ? '' : formatRibuan(Number(rawValue));
-});
-
 // ==========================================
-// AMBIL DATA DARI SUPABASE CLOUD
+// 7. SUPABASE CLOUD SYNC
 // ==========================================
 async function loadCloudData() {
   try {
@@ -288,7 +334,7 @@ async function loadCloudData() {
     updateUI();
   } catch (err) {
     console.error('Gagal load data Supabase:', err);
-    totalBalanceEl.textContent = 'Error Koneksi';
+    if (totalBalanceEl) totalBalanceEl.textContent = 'Error Koneksi';
   }
 }
 
@@ -304,14 +350,128 @@ function startRealtimeSync() {
     .subscribe();
 }
 
+// ==========================================
+// 8. FORM INPUT & FORMAT RIBUAN
+// ==========================================
+amountInput.addEventListener('input', (e) => {
+  const rawValue = e.target.value.replace(/[^0-9]/g, '');
+  e.target.value = rawValue === '' ? '' : formatRibuan(Number(rawValue));
+});
+
 function updateInputDateDisplay() {
   dateInput.value = selectedInputDate;
   inputDateLabel.textContent = selectedInputDate === todayStr
-    ? `Hari ini (${formatTanggalIndo(selectedInputDate)})`
+    ? `Hari ini (${formatTanggalSingkat(selectedInputDate)})`
     : formatTanggalIndo(selectedInputDate);
 }
 
-// Fungsi pindah bulan pada riwayat transaksi
+transactionForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+
+  const type = document.querySelector('input[name="type"]:checked').value;
+  const amount = parseRupiahToNumber(amountInput.value);
+  const description = descriptionInput.value.trim();
+  const date = selectedInputDate;
+
+  if (amount <= 0 || !description || !date) return;
+
+  const newTransaction = {
+    id: generateUniqueId(),
+    type,
+    amount,
+    description,
+    date
+  };
+
+  btnSubmit.disabled = true;
+  btnSubmit.textContent = 'Menyimpan...';
+
+  const { error } = await db.from('transactions').insert([newTransaction]);
+
+  btnSubmit.disabled = false;
+  btnSubmit.textContent = 'Simpan Transaksi';
+
+  if (error) {
+    alert('Gagal menyimpan transaksi: ' + error.message);
+    return;
+  }
+
+  transactions.push(newTransaction);
+  if (!isShowAll) {
+    selectedFilterDate = date;
+  }
+
+  updateUI();
+  amountInput.value = '';
+  descriptionInput.value = '';
+});
+
+// ==========================================
+// 9. MODAL SET SALDO AWAL + PRESET CHIPS
+// ==========================================
+if (btnSetSaldo && saldoModal) {
+  btnSetSaldo.addEventListener('click', () => {
+    saldoModalInput.value = initialBalance > 0 ? formatRibuan(initialBalance) : '';
+    saldoModal.classList.add('open');
+    setTimeout(() => saldoModalInput.focus(), 100);
+  });
+}
+
+if (closeSaldoModalBtn && saldoModal) {
+  closeSaldoModalBtn.addEventListener('click', () => {
+    saldoModal.classList.remove('open');
+  });
+}
+
+if (saldoModal) {
+  saldoModal.addEventListener('click', (e) => {
+    if (e.target === saldoModal) saldoModal.classList.remove('open');
+  });
+}
+
+if (saldoModalInput) {
+  saldoModalInput.addEventListener('input', (e) => {
+    const raw = e.target.value.replace(/[^0-9]/g, '');
+    e.target.value = raw === '' ? '' : formatRibuan(Number(raw));
+  });
+}
+
+document.querySelectorAll('.preset-chip').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    const val = Number(chip.dataset.val) || 0;
+    saldoModalInput.value = formatRibuan(val);
+  });
+});
+
+if (saldoForm) {
+  saldoForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const newSaldo = parseRupiahToNumber(saldoModalInput.value);
+
+    btnSaveSaldo.disabled = true;
+    btnSaveSaldo.textContent = 'Menyimpan...';
+
+    const { error } = await db
+      .from('settings')
+      .upsert({ id: 1, initial_balance: newSaldo });
+
+    btnSaveSaldo.disabled = false;
+    btnSaveSaldo.textContent = 'Simpan Saldo';
+
+    if (error) {
+      alert('Gagal menyimpan saldo: ' + error.message);
+      return;
+    }
+
+    initialBalance = newSaldo;
+    saldoModal.classList.remove('open');
+    updateUI();
+  });
+}
+
+// ==========================================
+// 10. DATE STRIP, KALENDER & NAVIGASI BULAN
+// ==========================================
 function shiftFilterMonth(offset) {
   const current = parseDateString(selectedFilterDate);
   const targetYear = current.getFullYear();
@@ -322,13 +482,12 @@ function shiftFilterMonth(offset) {
   selectedFilterDate = toDateString(new Date(targetYear, targetMonth, safeDay));
   isShowAll = false;
   btnShowAll.classList.remove('active');
-  updateUI();
+  updateUI(offset > 0 ? 'next' : 'prev');
 }
 
 historyPrevMonthBtn.addEventListener('click', () => shiftFilterMonth(-1));
 historyNextMonthBtn.addEventListener('click', () => shiftFilterMonth(1));
 
-// Klik label bulan di Riwayat untuk langsung loncat ke bulan/tahun/tanggal mana pun
 historyMonthBtn.addEventListener('click', () => {
   calendarMode = 'filter';
   calendarViewDate = parseDateString(selectedFilterDate);
@@ -363,10 +522,11 @@ function renderDateStrip() {
     `;
 
     pill.addEventListener('click', () => {
+      const direction = dStr > selectedFilterDate ? 'next' : 'prev';
       isShowAll = false;
       btnShowAll.classList.remove('active');
       selectedFilterDate = dStr;
-      updateUI();
+      updateUI(direction);
     });
 
     dateStrip.appendChild(pill);
@@ -450,6 +610,22 @@ nextMonthBtn.addEventListener('click', () => {
   renderCalendarModal();
 });
 
+// ==========================================
+// 11. SEARCH, FILTER & RENDER TABEL 5 KOLOM
+// ==========================================
+if (searchInput) {
+  searchInput.addEventListener('input', (e) => {
+    searchQuery = e.target.value.trim().toLowerCase();
+    updateUI();
+  });
+}
+
+btnShowAll.addEventListener('click', () => {
+  isShowAll = !isShowAll;
+  btnShowAll.classList.toggle('active', isShowAll);
+  updateUI();
+});
+
 function getDisplayedTransactions() {
   const indexedTransactions = transactions.map((trx, idx) => ({ ...trx, _order: idx }));
   const sortedTransactions = indexedTransactions.sort((a, b) => {
@@ -458,12 +634,21 @@ function getDisplayedTransactions() {
     return a._order - b._order;
   });
 
-  return isShowAll
+  let filtered = isShowAll || searchQuery !== ''
     ? sortedTransactions
     : sortedTransactions.filter((trx) => trx.date === selectedFilterDate);
+
+  if (searchQuery !== '') {
+    filtered = filtered.filter((trx) =>
+      trx.description.toLowerCase().includes(searchQuery) ||
+      formatTanggalIndo(trx.date).toLowerCase().includes(searchQuery)
+    );
+  }
+
+  return filtered;
 }
 
-function updateUI() {
+function updateUI(slideDirection = '') {
   let income = 0;
   let expense = 0;
 
@@ -476,21 +661,56 @@ function updateUI() {
   });
 
   const currentBalance = initialBalance + income - expense;
+  const baseTotal = initialBalance + income;
+
   totalBalanceEl.textContent = formatRupiah(currentBalance);
   totalIncomeEl.textContent = formatRupiah(income);
   totalExpenseEl.textContent = formatRupiah(expense);
+  if (initialBalanceDisplayEl) {
+    initialBalanceDisplayEl.textContent = formatRupiah(initialBalance);
+  }
+
+  // Hitung persentase badge KPI
+  if (badgeBalanceEl) {
+    const remainPct = baseTotal > 0 ? Math.round((currentBalance / baseTotal) * 100) : 100;
+    badgeBalanceEl.textContent = `${remainPct}%`;
+    badgeBalanceEl.className = `trend-badge ${currentBalance >= 0 ? 'positive' : 'negative'}`;
+  }
+
+  if (badgeExpenseEl) {
+    const expPct = baseTotal > 0 ? Math.round((expense / baseTotal) * 100) : 0;
+    badgeExpenseEl.textContent = `-${expPct}%`;
+  }
+
+  if (badgeIncomeEl) {
+    const incPct = initialBalance > 0 ? Math.round((income / initialBalance) * 100) : (income > 0 ? 100 : 0);
+    badgeIncomeEl.textContent = `+${incPct}%`;
+  }
 
   renderDateStrip();
 
   const visibleTransactions = getDisplayedTransactions();
+  transactionList.classList.remove('slide-next', 'slide-prev');
+  if (slideDirection === 'next') {
+    void transactionList.offsetWidth;
+    transactionList.classList.add('slide-next');
+  } else if (slideDirection === 'prev') {
+    void transactionList.offsetWidth;
+    transactionList.classList.add('slide-prev');
+  }
+
   transactionList.innerHTML = '';
 
   if (visibleTransactions.length === 0) {
     const emptyMsg = document.createElement('li');
     emptyMsg.className = 'empty-state';
-    emptyMsg.textContent = isShowAll
-      ? 'Belum ada catatan transaksi sama sekali.'
-      : `Tidak ada transaksi pada ${formatTanggalIndo(selectedFilterDate)}.`;
+    if (searchQuery !== '') {
+      emptyMsg.textContent = `Tidak ditemukan transaksi dengan kata kunci "${searchQuery}".`;
+    } else if (isShowAll) {
+      emptyMsg.textContent = 'Belum ada catatan transaksi sama sekali.';
+    } else {
+      emptyMsg.textContent = `Tidak ada transaksi pada ${formatTanggalIndo(selectedFilterDate)}.`;
+    }
     transactionList.appendChild(emptyMsg);
     return;
   }
@@ -502,24 +722,47 @@ function updateUI() {
     const isIncome = trx.type === 'income';
     const sign = isIncome ? '+' : '-';
     const amountClass = isIncome ? 'amount-plus' : 'amount-minus';
+    const pillClass = isIncome ? 'credit' : 'debit';
+    const pillText = isIncome ? 'Income' : 'Expense';
 
     li.innerHTML = `
-      <div class="item-info">
-        <h4>${trx.description}</h4>
-        <span>${formatTanggalIndo(trx.date)}</span>
-      </div>
-      <div class="item-right">
-        <span class="${amountClass}">${sign} ${formatRupiah(trx.amount)}</span>
-        <button class="delete-btn" onclick="deleteTransaction('${trx.id}')">✕</button>
-      </div>
+      <span class="col-date">${formatTanggalSingkat(trx.date)}</span>
+      <span class="col-desc">${trx.description}</span>
+      <span class="col-type"><span class="type-pill ${pillClass}">${pillText}</span></span>
+      <span class="col-amount ${amountClass}">${sign} ${formatRupiah(trx.amount)}</span>
+      <span class="col-action">
+        <button type="button" class="delete-btn" onclick="deleteTransaction('${trx.id}')" title="Hapus">✕</button>
+      </span>
     `;
 
     transactionList.appendChild(li);
   });
 }
 
-// Export to Excel
-btnExportExcel.addEventListener('click', () => {
+// ==========================================
+// 12. HAPUS, RESET & EXPORT EXCEL
+// ==========================================
+async function deleteTransaction(id) {
+  const { error } = await db.from('transactions').delete().eq('id', String(id));
+  if (error) {
+    alert('Gagal menghapus: ' + error.message);
+    return;
+  }
+  transactions = transactions.filter((trx) => String(trx.id) !== String(id));
+  updateUI();
+}
+
+btnReset.addEventListener('click', async () => {
+  if (confirm('Yakin mau hapus semua saldo dan riwayat transaksi di semua perangkat?')) {
+    await db.from('transactions').delete().neq('id', '0');
+    await db.from('settings').upsert({ id: 1, initial_balance: 0 });
+    initialBalance = 0;
+    transactions = [];
+    updateUI();
+  }
+});
+
+function exportToExcel() {
   const dataToExport = getDisplayedTransactions();
 
   if (dataToExport.length === 0) {
@@ -532,13 +775,14 @@ btnExportExcel.addEventListener('click', () => {
     const isIncome = trx.type === 'income';
     const sign = isIncome ? '+' : '-';
     const nominalText = `${sign} ${formatRupiah(trx.amount)}`;
-    const textColor = isIncome ? '#1e7e34' : '#d93025';
+    const textColor = isIncome ? '#16a34a' : '#dc2626';
 
     tableRows += `
       <tr>
         <td style="border: 1px solid #000000; padding: 6px 10px;">${formatTanggalIndo(trx.date)}</td>
-        <td style="border: 1px solid #000000; padding: 6px 10px; color: ${textColor}; font-weight: bold;">${nominalText}</td>
         <td style="border: 1px solid #000000; padding: 6px 10px;">${trx.description}</td>
+        <td style="border: 1px solid #000000; padding: 6px 10px;">${isIncome ? 'Income' : 'Expense'}</td>
+        <td style="border: 1px solid #000000; padding: 6px 10px; color: ${textColor}; font-weight: bold;">${nominalText}</td>
       </tr>
     `;
   });
@@ -552,9 +796,10 @@ btnExportExcel.addEventListener('click', () => {
       <table style="border-collapse: collapse; font-family: Arial, sans-serif; font-size: 12pt;">
         <thead>
           <tr>
-            <th style="border: 1px solid #000000; background-color: #1c1c1e; color: #ffffff; padding: 8px 12px;">Tanggal</th>
-            <th style="border: 1px solid #000000; background-color: #1c1c1e; color: #ffffff; padding: 8px 12px;">Nominal</th>
-            <th style="border: 1px solid #000000; background-color: #1c1c1e; color: #ffffff; padding: 8px 12px;">Keterangan</th>
+            <th style="border: 1px solid #000000; background-color: #16161b; color: #ffffff; padding: 8px 12px;">Tanggal</th>
+            <th style="border: 1px solid #000000; background-color: #16161b; color: #ffffff; padding: 8px 12px;">Keterangan</th>
+            <th style="border: 1px solid #000000; background-color: #16161b; color: #ffffff; padding: 8px 12px;">Tipe</th>
+            <th style="border: 1px solid #000000; background-color: #16161b; color: #ffffff; padding: 8px 12px;">Nominal</th>
           </tr>
         </thead>
         <tbody>${tableRows}</tbody>
@@ -568,107 +813,20 @@ btnExportExcel.addEventListener('click', () => {
   const link = document.createElement('a');
   link.href = url;
   link.download = isShowAll
-    ? `MyMoney_Semua_Transaksi_${todayStr}.xls`
-    : `MyMoney_Transaksi_${selectedFilterDate}.xls`;
+    ? `UhBishin_Semua_Transaksi_${todayStr}.xls`
+    : `UhBishin_Transaksi_${selectedFilterDate}.xls`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
-});
-
-btnShowAll.addEventListener('click', () => {
-  isShowAll = !isShowAll;
-  btnShowAll.classList.toggle('active', isShowAll);
-  updateUI();
-});
-
-// Set Saldo Awal ke Supabase
-btnSetSaldo.addEventListener('click', async () => {
-  const defaultFormatted = initialBalance > 0 ? formatRibuan(initialBalance) : '';
-  const input = prompt('Masukkan nominal saldo awal kamu (Rp):', defaultFormatted);
-  if (input !== null && input.trim() !== '') {
-    const newSaldo = parseRupiahToNumber(input);
-    btnSetSaldo.textContent = 'Menyimpan...';
-
-    const { error } = await db
-      .from('settings')
-      .upsert({ id: 1, initial_balance: newSaldo });
-
-    btnSetSaldo.textContent = 'Set Saldo Awal';
-    if (error) {
-      alert('Gagal menyimpan saldo: ' + error.message);
-      return;
-    }
-
-    initialBalance = newSaldo;
-    updateUI();
-  }
-});
-
-// Simpan Transaksi Baru ke Supabase
-transactionForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-
-  const type = document.querySelector('input[name="type"]:checked').value;
-  const amount = parseRupiahToNumber(amountInput.value);
-  const description = document.getElementById('description').value.trim();
-  const date = selectedInputDate;
-
-  if (amount <= 0 || !description || !date) return;
-
-  const newTransaction = {
-    id: generateUniqueId(),
-    type,
-    amount,
-    description,
-    date
-  };
-
-  btnSubmit.disabled = true;
-  btnSubmit.textContent = 'Menyimpan ke Cloud...';
-
-  const { error } = await db.from('transactions').insert([newTransaction]);
-
-  btnSubmit.disabled = false;
-  btnSubmit.textContent = 'Simpan Transaksi';
-
-  if (error) {
-    alert('Gagal menyimpan transaksi: ' + error.message);
-    return;
-  }
-
-  transactions.push(newTransaction);
-  if (!isShowAll) {
-    selectedFilterDate = date;
-  }
-
-  updateUI();
-  amountInput.value = '';
-  document.getElementById('description').value = '';
-});
-
-// Hapus 1 Transaksi dari Supabase
-async function deleteTransaction(id) {
-  const { error } = await db.from('transactions').delete().eq('id', String(id));
-  if (error) {
-    alert('Gagal menghapus: ' + error.message);
-    return;
-  }
-  transactions = transactions.filter((trx) => String(trx.id) !== String(id));
-  updateUI();
 }
 
-// Reset Semua Data di Supabase
-btnReset.addEventListener('click', async () => {
-  if (confirm('Yakin mau hapus semua saldo dan riwayat transaksi di Mac & iPhone?')) {
-    await db.from('transactions').delete().neq('id', '0');
-    await db.from('settings').upsert({ id: 1, initial_balance: 0 });
-    initialBalance = 0;
-    transactions = [];
-    updateUI();
-  }
-});
+if (btnExportExcel) btnExportExcel.addEventListener('click', exportToExcel);
+if (btnExportExcelSide) btnExportExcelSide.addEventListener('click', exportToExcel);
 
-// Jalankan pertama kali: kunci dulu sampai PIN dimasukkan
+// ==========================================
+// 13. INISIALISASI AWAL
+// ==========================================
+initTheme();
 updateInputDateDisplay();
 lockApp();
