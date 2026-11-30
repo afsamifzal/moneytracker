@@ -1278,3 +1278,210 @@ body.light-mode .sheet-handle {
   color: var(--text-secondary);
   background: var(--bg-card-elevated);
 }
+
+/* =========================================
+   MULTI-BANK (BCA & JAGO) & TRANSFER STYLES
+========================================= */
+.bank-split-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.bank-chip {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+}
+
+.bank-chip.bca strong {
+  color: #60a5fa;
+}
+
+.bank-chip.jago strong {
+  color: #fbbf24;
+}
+
+body.light-mode .bank-chip.bca strong {
+  color: #2563eb;
+}
+
+body.light-mode .bank-chip.jago strong {
+  color: #d97706;
+}
+
+.type-selector.three-cols {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+#type-transfer:checked + .transfer-tab {
+  background: rgba(167, 139, 250, 0.18);
+  color: var(--accent-violet);
+}
+
+.account-selector {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.account-selector input[type="radio"] {
+  display: none;
+}
+
+.acc-btn {
+  text-align: center;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.15s;
+}
+
+#acc-bca:checked + .bca-btn {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: #3b82f6;
+  color: #60a5fa;
+}
+
+#acc-jago:checked + .jago-btn {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: #f59e0b;
+  color: #fbbf24;
+}
+
+.account-selector input[type="radio"]:checked + .transfer-dir-btn {
+  background: rgba(167, 139, 250, 0.18);
+  border-color: var(--accent-violet);
+  color: var(--accent-violet);
+}
+
+body.light-mode #acc-bca:checked + .bca-btn {
+  color: #2563eb;
+}
+
+body.light-mode #acc-jago:checked + .jago-btn {
+  color: #d97706;
+}
+
+.bank-filter-pills {
+  display: inline-flex;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  padding: 2px;
+}
+
+.bank-filter-btn {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.bank-filter-btn.active {
+  background: var(--bg-card-elevated);
+  color: var(--text-primary);
+}
+
+.table-head,
+.transaction-item {
+  grid-template-columns: 120px 1fr 150px 145px 50px;
+}
+
+.col-type {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.bank-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 5px;
+}
+
+.bank-badge.bca {
+  background: rgba(59, 130, 246, 0.16);
+  color: #60a5fa;
+}
+
+.bank-badge.jago {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+}
+
+.bank-badge.transfer {
+  background: rgba(167, 139, 250, 0.16);
+  color: var(--accent-violet);
+}
+
+body.light-mode .bank-badge.bca {
+  color: #2563eb;
+}
+
+body.light-mode .bank-badge.jago {
+  color: #d97706;
+}
+
+.type-pill.transfer {
+  background: rgba(167, 139, 250, 0.15);
+  color: var(--accent-violet);
+}
+
+.amount-transfer {
+  color: var(--accent-violet);
+}
+
+.saldo-field-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+@media (max-width: 600px) {
+  .table-head {
+    display: none;
+  }
+
+  .transaction-item {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "desc amount"
+      "meta action";
+    gap: 6px;
+  }
+
+  .col-type {
+    display: inline-flex;
+    grid-area: meta;
+  }
+
+  .col-date {
+    display: none;
+  }
+
+  .bank-filter-pills {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
